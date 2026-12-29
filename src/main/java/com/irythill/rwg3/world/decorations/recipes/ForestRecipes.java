@@ -2,10 +2,8 @@ package com.irythill.rwg3.world.decorations.recipes;
 
 import java.util.Random;
 
-import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 
-import com.cardinalstar.cubicchunks.api.worldgen.DetachedGenerationRegion;
 import com.irythill.rwg3.utils.PeriodicNoise;
 import com.irythill.rwg3.world.decorations.features.BirchFeature;
 import com.irythill.rwg3.world.decorations.features.BlobFeature;
@@ -15,6 +13,7 @@ import com.irythill.rwg3.world.decorations.features.PlantFeatures;
 import com.irythill.rwg3.world.decorations.features.ShrubFeature;
 import com.irythill.rwg3.world.decorations.features.SmallPineFeature;
 import com.irythill.rwg3.world.decorations.features.StructuralFeature;
+import com.irythill.rwg3.world.decorations.features.TaigaFeatures;
 import com.irythill.rwg3.world.decorations.features.TieredConifers;
 import com.irythill.rwg3.world.decorations.recipes.DecorationRecipe.DecorationPass;
 import com.irythill.rwg3.world.decorations.recipes.DecorationRecipe.Placement;
@@ -59,19 +58,11 @@ public final class ForestRecipes {
     public static DecorationPass lakesideGroundCover(boolean mushrooms) {
         return new DecorationPass(0x3D0C4968F5A26B17L, mushrooms ? 1 : 0, 0, context -> {
             context.placement()
-                .surface(24, 110, (region, rng, x, y, z) -> {
-                    if (y < TerrainSurface.SEA || region.getBlock(x, y, z) != Blocks.air) return false;
-                    Block ground = region.getBlock(x, y - 1, z);
-                    if (ground != Blocks.grass && ground != Blocks.dirt) return false;
-                    if (mushrooms && ground == Blocks.dirt
-                        && region.getMetadata(x, y - 1, z) == 2
-                        && rng.nextInt(24) == 0
-                        && underCanopy(region, x, y, z)
-                        && mushroomGroup(context.placement(), region, rng, x, y, z)) return true;
-                    boolean fern = y <= TerrainSurface.SEA + 4 || rng.nextInt(3) == 0;
-                    region.setBlock(x, y, z, Blocks.tallgrass, fern ? 2 : 1);
-                    return true;
-                });
+                .surface(
+                    24,
+                    110,
+                    (region, rng, x, y, z) -> TaigaFeatures
+                        .lakesideGroundCover(context.placement()::elevationAt, mushrooms, region, rng, x, y, z));
         });
     }
 
@@ -99,60 +90,12 @@ public final class ForestRecipes {
     public static DecorationPass taigaGroundCover() {
         return new DecorationPass(0x54BCAC719CA9FD32L, 1, 0, context -> {
             context.placement()
-                .surface(72, 110, (region, rng, x, y, z) -> {
-                    if (region.getBlock(x, y, z) != Blocks.air) return false;
-                    Block ground = region.getBlock(x, y - 1, z);
-                    if (ground != Blocks.grass && ground != Blocks.dirt) return false;
-                    boolean shaded = underCanopy(region, x, y, z);
-                    boolean podzol = ground == Blocks.dirt && region.getMetadata(x, y - 1, z) == 2;
-                    if (shaded && ground == Blocks.grass
-                        && context.noise()
-                            .gradient(x, z, 9) > -0.12) {
-                        region.setBlock(x, y - 1, z, Blocks.dirt, 2);
-                        podzol = true;
-                    }
-                    if (shaded && podzol
-                        && rng.nextInt(16) == 0
-                        && mushroomGroup(context.placement(), region, rng, x, y, z)) return true;
-                    if (rng.nextInt(shaded ? 3 : 2) == 0) {
-                        boolean fern = rng.nextInt(4) < (shaded ? 3 : 1);
-                        region.setBlock(x, y, z, Blocks.tallgrass, fern ? 2 : 1);
-                    } else return podzol && ground == Blocks.grass;
-                    return true;
-                });
+                .surface(
+                    72,
+                    110,
+                    (region, rng, x, y, z) -> TaigaFeatures
+                        .taigaGroundCover(context.placement()::elevationAt, context.noise(), region, rng, x, y, z));
         });
-    }
-
-    private static boolean underCanopy(DetachedGenerationRegion region, int x, int y, int z) {
-        for (int dy = 4; dy <= 28; dy += 4) {
-            if (region.getBlock(x, y + dy, z) == Blocks.leaves) return true;
-        }
-        return false;
-    }
-
-    private static boolean mushroomGroup(Placement placement, DetachedGenerationRegion region, Random rng, int x, int y,
-        int z) {
-        Block mushroom = rng.nextInt(4) == 0 ? Blocks.red_mushroom : Blocks.brown_mushroom;
-        int target = 2 + rng.nextInt(3);
-        int count = 1;
-        int start = rng.nextInt(8);
-        for (int i = 0; i < 8 && count < target; i++) {
-            int slot = (start + i * 3) % 8;
-            if (slot >= 4) slot++;
-            int bx = x + slot % 3 - 1;
-            int bz = z + slot / 3 - 1;
-            int ground = placement.elevationAt(bx, bz);
-            if (ground < y - 2 || ground > y
-                || region.getBlock(bx, ground + 1, bz) != Blocks.air
-                || region.getBlock(bx, ground, bz) != Blocks.dirt
-                || region.getMetadata(bx, ground, bz) != 2
-                || !underCanopy(region, bx, ground + 1, bz)) continue;
-            region.setBlock(bx, ground + 1, bz, mushroom, 0);
-            count++;
-        }
-        if (count == 1) return false;
-        region.setBlock(x, y, z, mushroom, 0);
-        return true;
     }
 
     public static DecorationRecipe tallPineGroves(RedwoodDensity density) {
@@ -235,13 +178,14 @@ public final class ForestRecipes {
                     if (rng.nextInt(4) == 0) pine = new SmallPineFeature(1, 5 + rng.nextInt(4));
                     else pine = rng.nextInt(6) == 0 ? new SmallPineFeature(1 + rng.nextInt(3), 4 + rng.nextInt(4))
                         : new SmallPineFeature(4 + rng.nextInt(6), 5 + rng.nextInt(10));
-                    return plantTaigaPine(pine, placement, region, noise, rng, bx, y, bz);
+                    return TaigaFeatures
+                        .plantPineWithPodzol(pine, placement::elevationAt, region, noise, rng, bx, y, bz);
                 }
                 int ground = y - 1;
                 if (ground > 90 && rng.nextInt(90) < ground - 90) return false;
                 SmallPineFeature pine = ground < 90 ? new SmallPineFeature(3 + rng.nextInt(6), 6 + rng.nextInt(8), 1)
                     : new SmallPineFeature(1 + rng.nextInt(3), 3 + rng.nextInt(5), 1);
-                return plantTaigaPine(pine, placement, region, noise, rng, bx, y, bz);
+                return TaigaFeatures.plantPineWithPodzol(pine, placement::elevationAt, region, noise, rng, bx, y, bz);
             });
         if (plains ? density > 0 && random.nextInt(6) == 0 : random.nextInt(4) == 0)
             log(placement, 1, plains ? Integer.MAX_VALUE : 100);
@@ -256,21 +200,6 @@ public final class ForestRecipes {
             (region, rng, x1, y, z1) -> new ShrubFeature(1 + rng.nextInt(4), 1, 1).generate(region, rng, x1, y, z1));
     }
 
-    private static boolean plantTaigaPine(SmallPineFeature pine, Placement placement, DetachedGenerationRegion region,
-        PeriodicNoise noise, Random rng, int bx, int y, int bz) {
-        if (!pine.generate(region, rng, bx, y, bz)) return false;
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                int distance = dx * dx + dz * dz;
-                if (distance > 9 || distance > 5 + 6 * noise.gradient(bx + dx, bz + dz, 5)) continue;
-                int ground = placement.elevationAt(bx + dx, bz + dz);
-                if (ground >= TerrainSurface.SEA && region.getBlock(bx + dx, ground, bz + dz) == Blocks.grass)
-                    region.setBlock(bx + dx, ground, bz + dz, Blocks.dirt, 2);
-            }
-        }
-        return true;
-    }
-
     private static void tallPineGroves(PeriodicNoise noise, RedwoodDensity layout, int x, int z, Random random,
         Placement placement) {
         boolean light = layout == RedwoodDensity.LIGHT;
@@ -283,14 +212,15 @@ public final class ForestRecipes {
             int base = plains ? 11 + rng.nextInt(11) : (int) (14 - heightPenalty) + rng.nextInt(light ? 8 : 6);
             int crown = plains ? 15 + rng.nextInt(15) : (int) (15 - heightPenalty) + rng.nextInt(light ? 12 : 10);
             SmallPineFeature pine = SmallPineFeature.large(base, crown, light ? 0 : 1);
-            if (!light) return plantTaigaPine(pine, placement, region, noise, rng, bx, y, bz);
+            if (!light)
+                return TaigaFeatures.plantPineWithPodzol(pine, placement::elevationAt, region, noise, rng, bx, y, bz);
             return pine.generate(region, rng, bx, y, bz);
         });
         if (density > 5) placement.surface(light ? 6 : 3, 120, (region, rng, bx, y, bz) -> {
             if (!light) {
                 SmallPineFeature pine = plains ? new SmallPineFeature(2 + rng.nextInt(5), 5 + rng.nextInt(7))
                     : new SmallPineFeature(4 + rng.nextInt(7), 6 + rng.nextInt(9));
-                return plantTaigaPine(pine, placement, region, noise, rng, bx, y, bz);
+                return TaigaFeatures.plantPineWithPodzol(pine, placement::elevationAt, region, noise, rng, bx, y, bz);
             }
             StructuralFeature feature = rng.nextInt(4) == 0
                 ? new SmallPineFeature(4 + rng.nextInt(7), 6 + rng.nextInt(9), 0)
